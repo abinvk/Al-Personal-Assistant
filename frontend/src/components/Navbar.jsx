@@ -1,7 +1,12 @@
 import { Bell, Menu, Search } from 'lucide-react'
 import '../styles/navbar.css'
 
-function Navbar({ searchQuery, onSearchChange, onToggleSidebar }) {
+function Navbar({
+  searchQuery,
+  onSearchChange,
+  isSidebarOpen,
+  onToggleSidebar,
+}) {
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -10,6 +15,8 @@ function Navbar({ searchQuery, onSearchChange, onToggleSidebar }) {
           className="topbar-menu-btn"
           onClick={onToggleSidebar}
           aria-label="Open navigation menu"
+          aria-controls="app-sidebar"
+          aria-expanded={isSidebarOpen}
         >
           <Menu size={18} />
         </button>

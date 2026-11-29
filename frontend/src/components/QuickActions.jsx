@@ -20,7 +20,7 @@ const QUICK_ACTIONS = [
     id: 'ask-ai',
     label: 'Ask AI',
     icon: Sparkles,
-    to: '/ai-chat',
+    to: '/chat',
     variant: 'ai-accent',
   },
 ]

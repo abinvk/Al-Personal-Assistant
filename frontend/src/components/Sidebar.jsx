@@ -12,8 +12,8 @@ import { NavLink } from 'react-router-dom'
 import '../styles/sidebar.css'
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/ai-chat', label: 'AI Chat', icon: MessageSquare },
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/chat', label: 'AI Chat', icon: MessageSquare },
   { to: '/tasks', label: 'Task Manager', icon: CheckSquare },
   { to: '/notes', label: 'Notes', icon: FileText },
   { to: '/calendar', label: 'Calendar', icon: Calendar },
@@ -23,12 +23,13 @@ const NAV_ITEMS = [
 function Sidebar({ isOpen, onClose }) {
   return (
     <aside
+      id="app-sidebar"
       className={`sidebar${isOpen ? ' open' : ''}`}
       aria-label="Sidebar navigation"
     >
       <div className="sidebar-top">
         <div className="sidebar-brand-row">
-          <NavLink to="/" className="sidebar-brand" onClick={onClose}>
+          <NavLink to="/dashboard" className="sidebar-brand" onClick={onClose}>
             <span className="sidebar-brand-icon" aria-hidden="true">
               <Sparkles size={18} />
             </span>
@@ -51,11 +52,10 @@ function Sidebar({ isOpen, onClose }) {
         <div>
           <p className="sidebar-section-label">Workspace</p>
           <nav className="sidebar-nav" aria-label="Primary">
-            {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+            {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
-                end={end}
                 onClick={onClose}
                 className={({ isActive }) =>
                   isActive ? 'sidebar-link active' : 'sidebar-link'
