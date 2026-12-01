@@ -206,6 +206,18 @@
   border: 1px solid rgba(251, 191, 36, 0.24);
 }
 
+.chat-status-pill.connected {
+  background-color: var(--status-success-soft);
+  color: var(--status-success);
+  border-color: rgba(52, 211, 153, 0.24);
+}
+
+.chat-status-pill.error {
+  background-color: var(--status-danger-soft);
+  color: var(--status-danger);
+  border-color: rgba(248, 113, 113, 0.24);
+}
+
 .chat-header-actions {
   display: flex;
   align-items: center;
@@ -460,6 +472,13 @@
   border-bottom-left-radius: 4px;
 }
 
+.chat-message-bubble.error {
+  background-color: var(--status-danger-soft);
+  border: 1px solid rgba(248, 113, 113, 0.32);
+  color: var(--status-danger);
+  border-bottom-left-radius: 4px;
+}
+
 .chat-loading-dots {
   display: inline-flex;
   align-items: center;
@@ -576,6 +595,12 @@
 .chat-send-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.chat-input-error {
+  font-size: 0.78rem;
+  color: var(--status-danger);
+  padding: 0 0.2rem;
 }
 
 .chat-composer-hints {

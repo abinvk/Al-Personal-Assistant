@@ -14,9 +14,11 @@ function ChatMessageList({ messages, isGenerating }) {
         const isUser = message.sender === 'user'
         const bubbleVariant = isUser
           ? 'user'
-          : message.isNotice
-            ? 'notice'
-            : 'assistant'
+          : message.isError
+            ? 'error'
+            : message.isNotice
+              ? 'notice'
+              : 'assistant'
 
         return (
           <article

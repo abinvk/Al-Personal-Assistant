@@ -1,10 +1,9 @@
 import { Send } from 'lucide-react'
 
-function ChatInput({ value, onChange, onSend, disabled }) {
+function ChatInput({ value, onChange, onSend, disabled, error }) {
   const submitMessage = () => {
-    const trimmed = value.trim()
-    if (!trimmed || disabled) return
-    onSend(trimmed)
+    if (disabled) return
+    onSend(value)
   }
 
   const handleKeyDown = (event) => {
@@ -41,9 +40,15 @@ function ChatInput({ value, onChange, onSend, disabled }) {
           </button>
         </div>
 
+        {error && (
+          <p className="chat-input-error" role="alert">
+            {error}
+          </p>
+        )}
+
         <div className="chat-composer-hints">
           <span>Enter to send · Shift + Enter for a new line</span>
-          <span>AI responses are not connected yet</span>
+          <span>Powered by Gemini AI</span>
         </div>
       </div>
     </div>

@@ -1,6 +1,19 @@
 import { ArrowUpRight, Info, Sparkles } from 'lucide-react'
 
-function ChatWelcome({ prompts, onSelectPrompt }) {
+function getBannerMessage(connectionStatus) {
+  switch (connectionStatus) {
+    case 'connected':
+      return 'Connected to Gemini AI. Start a conversation or choose a prompt below.'
+    case 'unconfigured':
+      return 'Backend is running, but GEMINI_API_KEY is not configured yet. Add it to backend/.env to enable live responses.'
+    case 'offline':
+      return 'AI backend is currently offline. Start the backend server to enable live Gemini responses.'
+    default:
+      return 'Connecting to Gemini AI backend...'
+  }
+}
+
+function ChatWelcome({ prompts, onSelectPrompt, connectionStatus }) {
   return (
     <div className="chat-welcome">
       <span className="chat-welcome-badge" aria-hidden="true">
@@ -19,10 +32,7 @@ function ChatWelcome({ prompts, onSelectPrompt }) {
 
       <div className="chat-notice-banner" role="status">
         <Info size={16} className="chat-notice-icon" aria-hidden="true" />
-        <span>
-          AI responses are not connected yet. Messages are stored locally in
-          this preview.
-        </span>
+        <span>{getBannerMessage(connectionStatus)}</span>
       </div>
 
       <div className="chat-prompts-grid">

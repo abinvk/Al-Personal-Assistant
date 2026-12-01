@@ -54,7 +54,7 @@ function ChatHistory({ conversations, activeId, onSelect, isOpen, onClose }) {
       </div>
 
       <div className="chat-history-footer">
-        Local UI preview · AI responses are not connected yet.
+        Session chat history · Powered by Gemini AI.
       </div>
     </aside>
   )

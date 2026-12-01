@@ -1,4 +1,4 @@
-import { History, Plus, Trash2, WifiOff } from 'lucide-react'
+import { History, Plus, Sparkles, Trash2, WifiOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import ChatHistory from '../components/ChatHistory.jsx'
@@ -22,6 +22,35 @@ function formatCurrentTime() {
   })
 }
 
+function getStatusPillMeta(status) {
+  switch (status) {
+    case 'connected':
+      return {
+        label: 'Gemini Connected',
+        className: 'connected',
+        icon: Sparkles,
+      }
+    case 'unconfigured':
+      return {
+        label: 'API Key Missing',
+        className: 'warning',
+        icon: WifiOff,
+      }
+    case 'offline':
+      return {
+        label: 'Backend Offline',
+        className: 'error',
+        icon: WifiOff,
+      }
+    default:
+      return {
+        label: 'Checking AI...',
+        className: 'warning',
+        icon: Sparkles,
+      }
+  }
+}
+
 function AIChat() {
   const outletContext = useOutletContext()
   const searchQuery = (outletContext?.searchQuery ?? '').trim().toLowerCase()
@@ -32,20 +61,46 @@ function AIChat() {
   ])
   const [activeId, setActiveId] = useState(INITIAL_CONVERSATION.id)
   const [inputValue, setInputValue] = useState('')
+  const [inputError, setInputError] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
+  const [connectionStatus, setConnectionStatus] = useState('checking')
 
-  const pendingTimerRef = useRef(null)
+  const abortControllerRef = useRef(null)
   const idCounterRef = useRef(1)
 
-  const clearPendingTimer = () => {
-    if (pendingTimerRef.current !== null) {
-      window.clearTimeout(pendingTimerRef.current)
-      pendingTimerRef.current = null
+  const abortPendingRequest = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+      abortControllerRef.current = null
     }
   }
 
-  useEffect(() => clearPendingTimer, [])
+  useEffect(() => {
+    let isMounted = true
+
+    async function checkBackendHealth() {
+      try {
+        const response = await fetch('/api/health')
+        if (!response.ok) {
+          if (isMounted) setConnectionStatus('offline')
+          return
+        }
+        const data = await response.json()
+        if (!isMounted) return
+        setConnectionStatus(data?.configured ? 'connected' : 'unconfigured')
+      } catch {
+        if (isMounted) setConnectionStatus('offline')
+      }
+    }
+
+    checkBackendHealth()
+
+    return () => {
+      isMounted = false
+      abortPendingRequest()
+    }
+  }, [])
 
   const activeConversation =
     conversations.find((item) => item.id === activeId) ?? conversations[0]
@@ -56,17 +111,26 @@ function AIChat() {
       )
     : conversations
 
+  const handleInputChange = (nextValue) => {
+    setInputValue(nextValue)
+    if (inputError && nextValue.trim()) {
+      setInputError('')
+    }
+  }
+
   const handleSelectConversation = (conversationId) => {
-    clearPendingTimer()
+    abortPendingRequest()
     setIsGenerating(false)
+    setInputError('')
     setActiveId(conversationId)
     setIsHistoryOpen(false)
   }
 
   const handleNewChat = () => {
-    clearPendingTimer()
+    abortPendingRequest()
     setIsGenerating(false)
     setInputValue('')
+    setInputError('')
     setIsHistoryOpen(false)
 
     const existingEmpty = conversations.find(
@@ -90,8 +154,9 @@ function AIChat() {
 
   const handleClearConversation = () => {
     if (!activeConversation || activeConversation.messages.length === 0) return
-    clearPendingTimer()
+    abortPendingRequest()
     setIsGenerating(false)
+    setInputError('')
 
     setConversations((prev) =>
       prev.map((item) =>
@@ -102,17 +167,40 @@ function AIChat() {
     )
   }
 
-  const handleSendMessage = (rawText) => {
-    const text = rawText.trim()
-    if (!text || isGenerating || !activeConversation) return
+  const appendMessageToConversation = (conversationId, messageItem) => {
+    setConversations((prev) =>
+      prev.map((item) =>
+        item.id === conversationId
+          ? {
+              ...item,
+              updatedAt: 'Just now',
+              messages: [...item.messages, messageItem],
+            }
+          : item
+      )
+    )
+  }
 
+  const handleSendMessage = async (rawText) => {
+    const text = typeof rawText === 'string' ? rawText.trim() : ''
+    if (!text) {
+      setInputError('Please enter a message before sending.')
+      return
+    }
+
+    if (isGenerating || !activeConversation) return
+
+    setInputError('')
     const targetId = activeConversation.id
-    const timestamp = formatCurrentTime()
+    const history = activeConversation.messages
+      .filter((item) => !item.isNotice && !item.isError)
+      .map((item) => ({ sender: item.sender, text: item.text }))
+
     const userMessage = {
       id: `msg-${idCounterRef.current++}`,
       sender: 'user',
       text,
-      timestamp,
+      timestamp: formatCurrentTime(),
     }
 
     setInputValue('')
@@ -130,31 +218,93 @@ function AIChat() {
       })
     )
 
+    abortPendingRequest()
+    const controller = new AbortController()
+    abortControllerRef.current = controller
     setIsGenerating(true)
-    clearPendingTimer()
 
-    pendingTimerRef.current = window.setTimeout(() => {
-      pendingTimerRef.current = null
-      const noticeMessage = {
-        id: `msg-${idCounterRef.current++}`,
-        sender: 'assistant',
-        isNotice: true,
-        text: 'AI responses are not connected yet. Your message was added locally — live Gemini responses will appear here once API integration is enabled.',
-        timestamp: formatCurrentTime(),
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ message: text, history }),
+        signal: controller.signal,
+      })
+
+      let data = null
+      try {
+        data = await response.json()
+      } catch {
+        data = null
       }
 
-      setConversations((prev) =>
-        prev.map((item) =>
-          item.id === targetId
-            ? { ...item, messages: [...item.messages, noticeMessage] }
-            : item
-        )
-      )
-      setIsGenerating(false)
-    }, 650)
+      if (!response.ok) {
+        if (response.status === 503) {
+          setConnectionStatus('unconfigured')
+        } else if (!data?.error && response.status >= 500) {
+          setConnectionStatus('offline')
+        }
+
+        const errorText =
+          data?.error ||
+          (response.status >= 500
+            ? 'Unable to reach the AI backend service. Make sure the backend server is running and try again.'
+            : 'The request could not be completed. Please try again.')
+
+        appendMessageToConversation(targetId, {
+          id: `msg-${idCounterRef.current++}`,
+          sender: 'assistant',
+          isError: true,
+          text: errorText,
+          timestamp: formatCurrentTime(),
+        })
+        return
+      }
+
+      const replyText =
+        typeof data?.reply === 'string' ? data.reply.trim() : ''
+      if (!replyText) {
+        appendMessageToConversation(targetId, {
+          id: `msg-${idCounterRef.current++}`,
+          sender: 'assistant',
+          isError: true,
+          text: 'Received an empty response from the AI service. Please try again.',
+          timestamp: formatCurrentTime(),
+        })
+        return
+      }
+
+      setConnectionStatus('connected')
+      appendMessageToConversation(targetId, {
+        id: `msg-${idCounterRef.current++}`,
+        sender: 'assistant',
+        text: replyText,
+        timestamp: formatCurrentTime(),
+      })
+    } catch (error) {
+      if (error?.name === 'AbortError') return
+
+      setConnectionStatus('offline')
+      appendMessageToConversation(targetId, {
+        id: `msg-${idCounterRef.current++}`,
+        sender: 'assistant',
+        isError: true,
+        text: 'Network error: Unable to reach the AI backend server. Make sure the backend is running and try again.',
+        timestamp: formatCurrentTime(),
+      })
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null
+        setIsGenerating(false)
+      }
+    }
   }
 
   const hasMessages = (activeConversation?.messages.length ?? 0) > 0
+  const statusMeta = getStatusPillMeta(connectionStatus)
+  const StatusIcon = statusMeta.icon
 
   return (
     <div className="chat-page">
@@ -186,9 +336,9 @@ function AIChat() {
 
             <div className="chat-header-title-wrap">
               <h1 className="chat-header-title">AI Chat</h1>
-              <span className="chat-status-pill">
-                <WifiOff size={12} aria-hidden="true" />
-                <span>AI Not Connected</span>
+              <span className={`chat-status-pill ${statusMeta.className}`}>
+                <StatusIcon size={12} aria-hidden="true" />
+                <span>{statusMeta.label}</span>
               </span>
             </div>
           </div>
@@ -225,15 +375,17 @@ function AIChat() {
             <ChatWelcome
               prompts={SUGGESTED_PROMPTS}
               onSelectPrompt={handleSendMessage}
+              connectionStatus={connectionStatus}
             />
           )}
         </div>
 
         <ChatInput
           value={inputValue}
-          onChange={setInputValue}
+          onChange={handleInputChange}
           onSend={handleSendMessage}
           disabled={isGenerating}
+          error={inputError}
         />
       </section>
     </div>
