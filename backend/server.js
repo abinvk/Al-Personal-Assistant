@@ -12,7 +12,7 @@ const __dirname = path.dirname(__filename)
 dotenv.config({ path: path.resolve(__dirname, '.env') })
 dotenv.config({ path: path.resolve(__dirname, '../.env') })
 
-const DEFAULT_MODEL = 'gemini-2.5-flash'
+const DEFAULT_MODEL = 'gemini-flash-lite-latest'
 const DEFAULT_PORT = 3001
 const MAX_HISTORY_ITEMS = 20
 
@@ -85,6 +85,26 @@ function mapGeminiError(error) {
     }
   }
 
+  if (
+    rawStatus === 503 ||
+    rawMessage.includes('unavailable') ||
+    rawMessage.includes('high demand')
+  ) {
+    return {
+      status: 503,
+      message:
+        'Gemini AI is temporarily experiencing high demand. Please try again in a moment.',
+    }
+  }
+
+  if (rawStatus === 404 || rawMessage.includes('not found')) {
+    return {
+      status: 502,
+      message:
+        'Configured Gemini model was not found or is unavailable. Check GEMINI_MODEL in backend/.env.',
+    }
+  }
+
   if (rawStatus >= 400 && rawStatus < 500) {
     return {
       status: 400,
@@ -95,6 +115,29 @@ function mapGeminiError(error) {
   return {
     status: 502,
     message: 'Failed to get a response from Gemini AI. Please try again shortly.',
+  }
+}
+
+function isTransientError(error) {
+  const status = Number(error?.status ?? error?.statusCode)
+  const message =
+    typeof error?.message === 'string' ? error.message.toLowerCase() : ''
+  return (
+    status === 503 ||
+    message.includes('unavailable') ||
+    message.includes('high demand')
+  )
+}
+
+async function generateContentWithRetry(ai, params) {
+  try {
+    return await ai.models.generateContent(params)
+  } catch (error) {
+    if (!isTransientError(error)) {
+      throw error
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    return ai.models.generateContent(params)
   }
 }
 
@@ -129,6 +172,7 @@ export function createApp({ aiClientFactory } = {}) {
     const apiKey = getApiKey()
     if (!apiKey && !aiClientFactory) {
       return res.status(503).json({
+        code: 'MISSING_API_KEY',
         error:
           'Gemini API key is not configured on the server. Add GEMINI_API_KEY to backend/.env and restart the backend.',
       })
@@ -142,7 +186,7 @@ export function createApp({ aiClientFactory } = {}) {
         : new GoogleGenAI({ apiKey })
 
       const contents = buildContents(message, req.body?.history)
-      const response = await ai.models.generateContent({
+      const response = await generateContentWithRetry(ai, {
         model,
         contents,
         config: {

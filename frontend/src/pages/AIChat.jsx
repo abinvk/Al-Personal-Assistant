@@ -241,7 +241,7 @@ function AIChat() {
       }
 
       if (!response.ok) {
-        if (response.status === 503) {
+        if (response.status === 503 && data?.code === 'MISSING_API_KEY') {
           setConnectionStatus('unconfigured')
         } else if (!data?.error && response.status >= 500) {
           setConnectionStatus('offline')
